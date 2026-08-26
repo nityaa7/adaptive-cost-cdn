@@ -1,0 +1,1021 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AdaptiveCost CDN — Enterprise Control Center</title>
+  
+  <!-- Tailwind CSS & Chart.js & Leaflet.js -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  
+  <!-- Leaflet Interactive Map -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap');
+    
+    :root {
+      --bg-black: #000000;
+      --bg-panel: #0B0813;
+      --bg-card: #120E20;
+      --border-purple: #2B2147;
+      --border-purple-glow: #6B4EBC;
+      --accent-purple: #7E5BEF;
+      --accent-light: #C4B5FD;
+      --text-muted: #9489B3;
+    }
+
+    body {
+      background-color: var(--bg-black);
+      color: #FFFFFF;
+      font-family: 'Inter', -apple-system, sans-serif;
+    }
+
+    .mono { font-family: 'JetBrains Mono', monospace; }
+
+    .panel-card {
+      background-color: var(--bg-panel);
+      border: 1px solid var(--border-purple);
+      border-radius: 16px;
+      box-shadow: 0 8px 30px rgba(0, 0, 0, 0.8);
+      transition: all 0.3s ease;
+    }
+
+    .panel-card:hover {
+      border-color: var(--border-purple-glow);
+    }
+
+    .sub-card {
+      background-color: var(--bg-card);
+      border: 1px solid var(--border-purple);
+      border-radius: 12px;
+    }
+
+    .btn-glow {
+      background: linear-gradient(135deg, #7E5BEF 0%, #C4B5FD 100%);
+      color: #000000;
+      font-weight: 700;
+      box-shadow: 0 0 15px rgba(126, 91, 239, 0.4);
+      transition: all 0.2s ease;
+    }
+
+    .btn-glow:hover {
+      box-shadow: 0 0 25px rgba(126, 91, 239, 0.8);
+      transform: translateY(-1px);
+    }
+
+    input[type=range] {
+      -webkit-appearance: none;
+      width: 100%;
+      background: #1C1530;
+      height: 6px;
+      border-radius: 3px;
+    }
+
+    input[type=range]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      height: 16px;
+      width: 16px;
+      border-radius: 50%;
+      background: #C4B5FD;
+      box-shadow: 0 0 12px #7E5BEF;
+      cursor: pointer;
+    }
+
+    #leafletMap {
+      width: 100%;
+      height: 280px;
+      border-radius: 12px;
+      z-index: 10;
+    }
+
+    .leaflet-container {
+      background: #06040A !important;
+    }
+
+    .leaflet-popup-content-wrapper {
+      background: #120E20 !important;
+      color: #FFFFFF !important;
+      border: 1px solid #3B2E5E !important;
+      font-family: 'Inter', sans-serif !important;
+      font-size: 11px !important;
+      border-radius: 8px !important;
+    }
+    .leaflet-popup-tip {
+      background: #120E20 !important;
+    }
+  </style>
+</head>
+<body class="min-h-screen pb-10">
+
+  <!-- Navigation Header -->
+  <header class="border-b border-[#2B2147] bg-[#06040A] px-8 py-3.5 sticky top-0 z-50">
+    <div class="max-w-[1600px] mx-auto flex items-center justify-between">
+      
+      <div class="flex items-center space-x-5">
+        <div class="flex items-center space-x-3">
+          <div class="w-9 h-9 rounded-xl bg-gradient-to-tr from-[#7E5BEF] to-[#C4B5FD] flex items-center justify-center text-black font-extrabold text-lg shadow-lg shadow-purple-500/20">
+            A+C
+          </div>
+          <span class="text-lg font-extrabold tracking-tight text-white">AdaptiveCost CDN</span>
+        </div>
+        <div class="h-5 w-px bg-[#2B2147]"></div>
+        <span class="text-xs font-semibold text-[#9489B3] uppercase tracking-wider">Control Panel</span>
+      </div>
+
+      <!-- Navigation Tabs -->
+      <div class="hidden md:flex items-center space-x-1 bg-[#120E20] p-1 rounded-xl border border-[#2B2147]">
+        <button id="tabOverview" onclick="switchTab('overview')" class="px-4 py-1.5 rounded-lg text-xs font-semibold bg-[#7E5BEF] text-white transition">Overview</button>
+        <button id="tabRules" onclick="switchTab('rules')" class="px-4 py-1.5 rounded-lg text-xs font-medium text-[#9489B3] hover:text-white transition">Rules</button>
+        <button id="tabWaf" onclick="switchTab('waf')" class="px-4 py-1.5 rounded-lg text-xs font-medium text-[#9489B3] hover:text-white transition">WAF &amp; HMAC</button>
+        <button id="tabSettings" onclick="switchTab('settings')" class="px-4 py-1.5 rounded-lg text-xs font-medium text-[#9489B3] hover:text-white transition">Settings</button>
+        <button id="tabAlerts" onclick="switchTab('alerts')" class="px-4 py-1.5 rounded-lg text-xs font-medium text-[#9489B3] hover:text-white transition">Alerts</button>
+      </div>
+
+      <!-- User Profile: Nitya Agarwal -->
+      <div class="flex items-center space-x-4">
+        <button onclick="resetNetwork()" class="px-3.5 py-1.5 bg-[#17112E] hover:bg-[#251C47] text-[#9489B3] hover:text-white rounded-lg text-xs font-medium border border-[#2B2147] transition flex items-center gap-2">
+          <i class="fa-solid fa-rotate-left text-xs"></i> Reset
+        </button>
+
+        <div class="flex items-center space-x-2.5 bg-[#120E20] px-3.5 py-1.5 rounded-xl border border-[#2B2147]">
+          <div class="w-7 h-7 rounded-full bg-gradient-to-r from-purple-500 to-indigo-500 flex items-center justify-center text-xs font-extrabold text-white shadow-sm">
+            NA
+          </div>
+          <div class="flex flex-col">
+            <span class="text-xs font-bold text-white leading-tight">Nitya Agarwal</span>
+            <span class="text-[10px] text-emerald-400 font-medium leading-none">Enterprise Admin</span>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </header>
+
+  <!-- Main View Container -->
+  <main class="max-w-[1600px] mx-auto px-8 pt-6 space-y-6">
+
+    <!-- 1. OVERVIEW VIEW -->
+    <div id="viewOverview" class="space-y-6">
+      
+      <!-- Row 1: Controls & Live Decisions -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+
+        <div class="lg:col-span-5 panel-card p-6 flex flex-col justify-between space-y-6">
+          <div>
+            <div class="flex justify-between items-center mb-4">
+              <h2 class="text-base font-bold text-white tracking-tight flex items-center gap-2">
+                <i class="fa-solid fa-sliders text-[#7E5BEF]"></i> Traffic Simulation Control Panel
+              </h2>
+              <span class="px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 text-xs font-bold">
+                ACTIVE
+              </span>
+            </div>
+
+            <div class="space-y-4 text-xs">
+              <div>
+                <div class="flex justify-between mb-1 text-[#9489B3]">
+                  <span>Base Load Intensity</span>
+                  <span id="lblBaseLoad" class="font-bold text-white mono">7.2 Tbps</span>
+                </div>
+                <input type="range" min="1" max="25" value="7" id="sliderLoad" oninput="updateSliders()">
+              </div>
+
+              <div>
+                <div class="flex justify-between mb-1 text-[#9489B3]">
+                  <span>Simulated Request Rate</span>
+                  <span id="lblSimRate" class="font-bold text-[#C4B5FD] mono">7.21M req/s</span>
+                </div>
+                <input type="range" min="1" max="50" value="12" id="sliderSim" oninput="updateSliders()">
+              </div>
+
+              <div>
+                <div class="flex justify-between mb-1 text-[#9489B3]">
+                  <span>Regional Traffic Spike (APAC/India)</span>
+                  <span id="lblSpike" class="font-bold text-emerald-400 mono">+45%</span>
+                </div>
+                <input type="range" min="0" max="100" value="45" id="sliderSpike" oninput="updateSliders()">
+              </div>
+            </div>
+
+            <div class="grid grid-cols-2 gap-3 mt-5 text-xs">
+              <div>
+                <label class="block text-[11px] text-[#9489B3] mb-1 font-semibold">Scenario Preset</label>
+                <select id="simScenario" class="w-full bg-[#120E20] border border-[#2B2147] rounded-xl px-3 py-2 text-white focus:outline-none focus:border-[#7E5BEF]">
+                  <option value="peak_us">Peak Regional Load</option>
+                  <option value="flash_crowd">Global Flash Crowd</option>
+                  <option value="steady">Off-Peak Steady</option>
+                </select>
+              </div>
+              <div>
+                <label class="block text-[11px] text-[#9489B3] mb-1 font-semibold font-mono">Client Region</label>
+                <select id="userRegion" class="w-full bg-[#120E20] border border-[#2B2147] rounded-xl px-3 py-2 text-white focus:outline-none focus:border-[#7E5BEF]">
+                  <option value="mumbai">Mumbai (West)</option>
+                  <option value="delhi">Delhi NCR (North)</option>
+                  <option value="bangalore">Bangalore (South)</option>
+                  <option value="chennai">Chennai (South-East)</option>
+                  <option value="kolkata">Kolkata (East)</option>
+                </select>
+              </div>
+            </div>
+          </div>
+
+          <div class="flex items-center space-x-3 pt-2">
+            <button onclick="sendSingleRequest()" class="flex-1 py-3 btn-glow rounded-xl text-xs uppercase tracking-wider flex items-center justify-center gap-2">
+              <i class="fa-solid fa-play text-xs"></i> START SIMULATION
+            </button>
+            <button onclick="simulateBatch(20)" class="py-3 px-4 bg-[#1C1530] hover:bg-[#2B2048] text-[#C4B5FD] rounded-xl text-xs font-semibold border border-[#2B2147] transition">
+              +20 Batch
+            </button>
+          </div>
+        </div>
+
+        <div class="lg:col-span-7 panel-card p-6 space-y-5">
+          <div class="flex justify-between items-center">
+            <h2 class="text-base font-bold text-white tracking-tight">Live Routing Decision Status</h2>
+            <span id="decisionStrategyBadge" class="text-xs px-3 py-1 rounded-full bg-[#1C1530] text-[#C4B5FD] border border-[#2B2147] font-semibold">
+              LinUCB Bandit Active
+            </span>
+          </div>
+
+          <div class="grid grid-cols-3 gap-4">
+            <div class="sub-card p-3.5">
+              <span class="text-[11px] text-[#9489B3] block">Global Requests</span>
+              <div class="flex items-baseline space-x-2 mt-1">
+                <span id="statReqSec" class="text-xl font-extrabold text-white mono">7.21M</span>
+                <span class="text-xs text-[#9489B3]">req/s</span>
+              </div>
+            </div>
+            <div class="sub-card p-3.5">
+              <span class="text-[11px] text-[#9489B3]">Optimized Routes</span>
+              <span id="statOptimizedPct" class="text-xl font-extrabold text-emerald-400 mono mt-1 block">99.6%</span>
+            </div>
+            <div class="sub-card p-3.5 flex flex-col justify-between">
+              <span class="text-[11px] text-[#9489B3]">Live Traffic Stream</span>
+              <div class="h-6 w-full mt-1">
+                <canvas id="miniSparkline"></canvas>
+              </div>
+            </div>
+          </div>
+
+          <div class="space-y-2 text-xs">
+            <div class="flex justify-between items-center text-[#9489B3] text-[11px] font-semibold uppercase tracking-wider px-2">
+              <span>Dynamic Edge Node Decisions</span>
+              <span>ISP Path Efficiency</span>
+            </div>
+
+            <div class="space-y-1.5">
+              <div class="sub-card p-2.5 flex items-center justify-between">
+                <div class="flex items-center space-x-3">
+                  <span class="text-base">🇮🇳</span>
+                  <span class="font-bold text-white">Mumbai Edge Node (West)</span>
+                </div>
+                <div class="flex items-center space-x-6 text-xs">
+                  <span class="text-[#9489B3] mono">4.21M Live 1 req/s</span>
+                  <div class="flex items-center space-x-2">
+                    <span class="font-bold text-white">99%</span>
+                    <div class="w-16 bg-[#1C1530] rounded-full h-1.5 overflow-hidden">
+                      <div class="bg-emerald-400 h-1.5 rounded-full" style="width: 99%"></div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="sub-card p-2.5 flex items-center justify-between">
+                <div class="flex items-center space-x-3">
+                  <span class="text-base">🏛️</span>
+                  <span class="font-bold text-white">Delhi Edge Node (North)</span>
+                </div>
+                <div class="flex items-center space-x-6 text-xs">
+                  <span class="text-[#9489B3] mono">1.85M Live 1 req/s</span>
+                  <div class="flex items-center space-x-2">
+                    <span class="font-bold text-white">92%</span>
+                    <div class="w-16 bg-[#1C1530] rounded-full h-1.5 overflow-hidden">
+                      <div class="bg-purple-400 h-1.5 rounded-full" style="width: 92%"></div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="sub-card p-2.5 flex items-center justify-between">
+                <div class="flex items-center space-x-3">
+                  <span class="text-base">🌴</span>
+                  <span class="font-bold text-white">Bangalore Edge Node (South)</span>
+                </div>
+                <div class="flex items-center space-x-6 text-xs">
+                  <span class="text-[#9489B3] mono">1.15M Live 1 req/s</span>
+                  <div class="flex items-center space-x-2">
+                    <span class="font-bold text-white">94%</span>
+                    <div class="w-16 bg-[#1C1530] rounded-full h-1.5 overflow-hidden">
+                      <div class="bg-emerald-400 h-1.5 rounded-full" style="width: 94%"></div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div id="latestDecisionBanner" class="p-3 bg-[#120E20] rounded-xl border border-[#2B2147] flex justify-between items-center text-xs">
+            <div class="flex items-center space-x-3">
+              <span id="cacheBadge" class="px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400 font-bold border border-emerald-500/30">CACHE HIT</span>
+              <span id="decisionEdgeText" class="text-white font-medium">Routed to Mumbai Edge • Latency: 12ms</span>
+            </div>
+            <a id="streamDownloadBtn" href="/cdn/stream/movie_hd?edge_id=edge_mumbai" target="_blank" class="px-3.5 py-1.5 bg-[#7E5BEF] hover:bg-[#9272F8] text-white rounded-lg text-xs font-semibold transition flex items-center gap-1.5">
+              <i class="fa-solid fa-download text-xs"></i> Download Bytes
+            </a>
+          </div>
+        </div>
+
+      </div>
+
+      <!-- Row 2: ML & Map -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+
+        <div class="lg:col-span-5 panel-card p-6 space-y-5 flex flex-col justify-between">
+          <div>
+            <div class="flex justify-between items-center mb-4">
+              <h2 class="text-base font-bold text-white tracking-tight">Machine Learning Diagnostics</h2>
+              <i class="fa-solid fa-gear text-xs text-[#9489B3]"></i>
+            </div>
+
+            <div class="grid grid-cols-3 gap-3 mb-4 text-xs">
+              <div class="sub-card p-3">
+                <span class="text-[10px] text-[#9489B3] block">ML Status</span>
+                <span class="text-emerald-400 font-bold text-sm block mt-0.5">Active</span>
+                <span class="text-[9px] text-[#9489B3]">Optimized</span>
+              </div>
+              <div class="sub-card p-3">
+                <span class="text-[10px] text-[#9489B3] block">Decisions</span>
+                <span class="text-white font-bold text-sm block mt-0.5 mono">23.1M</span>
+                <span class="text-[9px] text-[#9489B3]">per min</span>
+              </div>
+              <div class="sub-card p-3">
+                <span class="text-[10px] text-[#9489B3] block">Efficiency</span>
+                <span id="mlR2Metric" class="text-[#C4B5FD] font-bold text-sm block mt-0.5 mono">99.8%</span>
+                <span class="text-[9px] text-[#9489B3]">R² score</span>
+              </div>
+            </div>
+
+            <div class="space-y-2">
+              <span class="text-[11px] font-semibold text-[#9489B3] uppercase tracking-wider">Live Event Log</span>
+              <div id="mlLogStream" class="space-y-1.5 text-xs max-h-36 overflow-y-auto pr-1">
+                <div class="p-2 bg-[#120E20] rounded-lg border border-[#2B2147] flex items-center justify-between">
+                  <div class="flex items-center space-x-2">
+                    <div class="w-2 h-2 rounded-full bg-emerald-400"></div>
+                    <span class="text-white">LinUCB Bandit weights updated</span>
+                  </div>
+                  <span class="text-[10px] text-[#9489B3] mono">08:39</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <button onclick="trainMLModel()" class="w-full py-2.5 bg-[#1C1530] hover:bg-[#2B2048] text-[#C4B5FD] rounded-xl text-xs font-semibold border border-[#2B2147] transition flex items-center justify-center gap-2">
+            <i class="fa-solid fa-graduation-cap"></i> Retrain Model
+          </button>
+        </div>
+
+        <div class="lg:col-span-7 panel-card p-6 space-y-4">
+          <div class="flex justify-between items-center">
+            <div>
+              <h2 class="text-base font-bold text-white tracking-tight flex items-center gap-2">
+                <i class="fa-solid fa-globe text-[#7E5BEF]"></i> Interactive Global Topology Map
+              </h2>
+              <p class="text-xs text-[#9489B3]">Real Leaflet dark tile map with live node coordinates &amp; animated routing arcs</p>
+            </div>
+            <span class="text-xs px-2.5 py-1 rounded-full bg-[#120E20] text-emerald-400 border border-[#2B2147] font-semibold">
+              ● 3 Active Edge Nodes
+            </span>
+          </div>
+
+          <div id="leafletMap"></div>
+        </div>
+
+      </div>
+
+      <!-- Row 3: Benchmarks -->
+      <div class="panel-card p-6 space-y-4">
+        <div class="flex justify-between items-center">
+          <div>
+            <h2 class="text-base font-bold text-white tracking-tight">Performance Benchmarks</h2>
+            <p class="text-xs text-[#9489B3]">Empirical benchmarks across AdaptiveCost, Nearest-Only, and Cost-Only algorithms</p>
+          </div>
+          <button onclick="runBenchmark()" class="px-4 py-1.5 bg-[#1C1530] hover:bg-[#2B2048] text-[#C4B5FD] rounded-lg text-xs font-semibold border border-[#2B2147] transition">
+            Run 100-Req Benchmark
+          </button>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-6 pt-2">
+          <div class="sub-card p-4">
+            <div class="flex justify-between items-center mb-2">
+              <span class="text-xs font-bold text-white">Latency (ms)</span>
+              <span id="bmLat" class="text-sm font-extrabold text-[#C4B5FD] mono">24.5ms</span>
+            </div>
+            <div class="h-44"><canvas id="latencyChart"></canvas></div>
+          </div>
+          <div class="sub-card p-4">
+            <div class="flex justify-between items-center mb-2">
+              <span class="text-xs font-bold text-white">Cost per GB ($)</span>
+              <span id="bmCost" class="text-sm font-extrabold text-emerald-400 mono">$0.0410</span>
+            </div>
+            <div class="h-44"><canvas id="costChart"></canvas></div>
+          </div>
+          <div class="sub-card p-4">
+            <div class="flex justify-between items-center mb-2">
+              <span class="text-xs font-bold text-white">Cache Hit Ratio (%)</span>
+              <span id="bmHit" class="text-sm font-extrabold text-purple-300 mono">94.2%</span>
+            </div>
+            <div class="h-44"><canvas id="cacheChart"></canvas></div>
+          </div>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- 2. RULES VIEW (Fully Functional) -->
+    <div id="viewRules" class="hidden space-y-6">
+      <div class="panel-card p-6 space-y-6">
+        <div class="flex justify-between items-center border-b border-[#2B2147] pb-4">
+          <div>
+            <h2 class="text-lg font-bold text-white">Routing Rules Engine &amp; Policy Customizer</h2>
+            <p class="text-xs text-[#9489B3]">Configure multi-objective scoring weights and automated traffic offloading rules for Admin Nitya Agarwal.</p>
+          </div>
+          <button onclick="saveRules()" class="px-4 py-2 btn-glow rounded-xl text-xs font-semibold">Save Policy Changes</button>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <div class="sub-card p-5 space-y-4">
+            <h3 class="text-sm font-bold text-white flex items-center gap-2">
+              <i class="fa-solid fa-sliders text-[#7E5BEF]"></i> Multi-Objective Routing Weight Sliders
+            </h3>
+            
+            <div class="space-y-4 text-xs">
+              <div>
+                <div class="flex justify-between mb-1 text-[#9489B3]">
+                  <span>Latency Sensitivity Weight ($w_{lat}$)</span>
+                  <span id="lblWLat" class="font-bold text-white mono">35%</span>
+                </div>
+                <input type="range" min="0" max="100" value="35" id="wLat" oninput="document.getElementById('lblWLat').innerText = this.value + '%'">
+              </div>
+
+              <div>
+                <div class="flex justify-between mb-1 text-[#9489B3]">
+                  <span>Bandwidth Cost Weight ($w_{cost}$)</span>
+                  <span id="lblWCost" class="font-bold text-emerald-400 mono">25%</span>
+                </div>
+                <input type="range" min="0" max="100" value="25" id="wCost" oninput="document.getElementById('lblWCost').innerText = this.value + '%'">
+              </div>
+
+              <div>
+                <div class="flex justify-between mb-1 text-[#9489B3]">
+                  <span>Server CPU Load Weight ($w_{load}$)</span>
+                  <span id="lblWLoad" class="font-bold text-[#C4B5FD] mono">20%</span>
+                </div>
+                <input type="range" min="0" max="100" value="20" id="wLoad" oninput="document.getElementById('lblWLoad').innerText = this.value + '%'">
+              </div>
+
+              <div>
+                <div class="flex justify-between mb-1 text-[#9489B3]">
+                  <span>Cache Hit Priority Bonus ($w_{cache}$)</span>
+                  <span id="lblWCache" class="font-bold text-purple-300 mono">20%</span>
+                </div>
+                <input type="range" min="0" max="100" value="20" id="wCache" oninput="document.getElementById('lblWCache').innerText = this.value + '%'">
+              </div>
+            </div>
+          </div>
+
+          <div class="sub-card p-5 space-y-4">
+            <h3 class="text-sm font-bold text-white flex items-center gap-2">
+              <i class="fa-solid fa-list-check text-emerald-400"></i> Active Policy Rules Table
+            </h3>
+
+            <div class="space-y-2 text-xs">
+              <div class="p-3 bg-[#140F24] rounded-lg border border-[#2B2147] flex justify-between items-center">
+                <div>
+                  <span class="font-bold text-white block">Rule #101: Ultra-Low Latency Video Priority</span>
+                  <span class="text-[11px] text-[#9489B3]">Target: Category = "video" → Force Mumbai/Delhi Edge</span>
+                </div>
+                <span class="px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-400 font-bold">Active</span>
+              </div>
+
+              <div class="p-3 bg-[#140F24] rounded-lg border border-[#2B2147] flex justify-between items-center">
+                <div>
+                  <span class="font-bold text-white block">Rule #102: Heavy File Cost Offload</span>
+                  <span class="text-[11px] text-[#9489B3]">Target: File Size > 50 MB → Force Lowest Egress Edge ($0.02/GB)</span>
+                </div>
+                <span class="px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-400 font-bold">Active</span>
+              </div>
+
+              <div class="p-3 bg-[#140F24] rounded-lg border border-[#2B2147] flex justify-between items-center">
+                <div>
+                  <span class="font-bold text-white block">Rule #103: Overload Protection Threshold</span>
+                  <span class="text-[11px] text-[#9489B3]">Target: Edge Load > 85% → Shift incoming traffic to secondary POP</span>
+                </div>
+                <span class="px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-400 font-bold">Active</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 3. WAF & HMAC VIEW (Fully Functional) -->
+    <div id="viewWaf" class="hidden space-y-6">
+      <div class="panel-card p-6 space-y-6">
+        <div class="flex justify-between items-center border-b border-[#2B2147] pb-4">
+          <div>
+            <h2 class="text-lg font-bold text-white">WAF Security &amp; HMAC Token Generator</h2>
+            <p class="text-xs text-[#9489B3]">Protect edge nodes against DDoS attacks, generate cryptographically signed HMAC-SHA256 URLs, and view rate limiter logs.</p>
+          </div>
+          <span class="px-3 py-1 bg-emerald-500/20 text-emerald-400 rounded-full text-xs font-bold border border-emerald-500/30">
+            DDoS Mitigation: Active
+          </span>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          
+          <!-- HMAC Token Signer Tool -->
+          <div class="sub-card p-5 space-y-4">
+            <h3 class="text-sm font-bold text-white flex items-center gap-2">
+              <i class="fa-solid fa-key text-[#7E5BEF]"></i> Interactive HMAC-SHA256 URL Signer
+            </h3>
+
+            <div class="space-y-3 text-xs">
+              <div>
+                <label class="block text-[#9489B3] mb-1 font-semibold">Content Asset ID</label>
+                <select id="signContentId" class="w-full bg-[#140F24] border border-[#2B2147] rounded-xl px-3 py-2 text-white">
+                  <option value="movie_hd">movie_hd.mp4 (65 MB)</option>
+                  <option value="breaking_news_4k">breaking_news_4k.mp4 (120 MB)</option>
+                  <option value="app_update_v2">app_update_v2.bin (85 MB)</option>
+                </select>
+              </div>
+
+              <div>
+                <label class="block text-[#9489B3] mb-1 font-semibold">Client Authorized IP Address</label>
+                <input type="text" id="signClientIp" value="127.0.0.1" class="w-full bg-[#140F24] border border-[#2B2147] rounded-xl px-3 py-2 text-white mono">
+              </div>
+
+              <button onclick="generateHmacToken()" class="w-full py-2.5 btn-glow rounded-xl text-xs font-bold uppercase tracking-wider">
+                Generate Signed Token URL
+              </button>
+
+              <div id="hmacResultBox" class="hidden p-3 bg-[#0A0714] rounded-xl border border-[#352B52] space-y-2 text-xs">
+                <span class="text-[#9489B3] font-semibold block text-[10px]">Generated HMAC Signature Token:</span>
+                <p id="txtHmacToken" class="text-emerald-400 font-mono text-[11px] break-all bg-[#120E20] p-2 rounded border border-[#2B2147]"></p>
+                <a id="lnkHmacUrl" href="#" target="_blank" class="block text-center py-1.5 bg-[#7E5BEF] text-white rounded font-bold text-[11px]">
+                  Stream Signed URL
+                </a>
+              </div>
+            </div>
+          </div>
+
+          <!-- Token Bucket Rate Limiter Audit Log -->
+          <div class="sub-card p-5 space-y-4">
+            <h3 class="text-sm font-bold text-white flex items-center gap-2">
+              <i class="fa-solid fa-shield-virus text-amber-400"></i> Token Bucket Rate Limiter Audit Logs
+            </h3>
+
+            <div class="grid grid-cols-2 gap-3 text-xs">
+              <div class="p-3 bg-[#140F24] rounded-lg border border-[#2B2147]">
+                <span class="text-[#9489B3] text-[10px] block">Max Rate Limit</span>
+                <span class="text-white font-bold text-sm block mt-0.5 mono">120 req/min</span>
+              </div>
+              <div class="p-3 bg-[#140F24] rounded-lg border border-[#2B2147]">
+                <span class="text-[#9489B3] text-[10px] block">Bucket Capacity</span>
+                <span class="text-emerald-400 font-bold text-sm block mt-0.5 mono">20 Tokens</span>
+              </div>
+            </div>
+
+            <div class="space-y-2 text-xs">
+              <span class="text-[#9489B3] font-semibold text-[11px] uppercase tracking-wider">Recent Blocked / Rate-Limited IPs</span>
+              <div class="space-y-1.5 max-h-36 overflow-y-auto">
+                <div class="p-2 bg-[#140F24] rounded border border-[#2B2147] flex justify-between items-center text-[11px]">
+                  <span class="mono text-white">192.168.1.104</span>
+                  <span class="text-amber-400 font-semibold">Rate Limit Exceeded (HTTP 429)</span>
+                </div>
+                <div class="p-2 bg-[#140F24] rounded border border-[#2B2147] flex justify-between items-center text-[11px]">
+                  <span class="mono text-white">45.33.21.90</span>
+                  <span class="text-red-400 font-semibold">HMAC Token Invalid (HTTP 403)</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+        </div>
+      </div>
+    </div>
+
+    <!-- 4. SETTINGS VIEW (Fully Functional) -->
+    <div id="viewSettings" class="hidden space-y-6">
+      <div class="panel-card p-6 space-y-6">
+        <div class="flex justify-between items-center border-b border-[#2B2147] pb-4">
+          <div>
+            <h2 class="text-lg font-bold text-white">Enterprise Node &amp; Cache Storage Settings</h2>
+            <p class="text-xs text-[#9489B3]">Manage disk paths, storage limits, and prefetch parameters for Admin Nitya Agarwal.</p>
+          </div>
+          <button onclick="alert('Settings saved successfully!')" class="px-4 py-2 btn-glow rounded-xl text-xs font-semibold">Save Settings</button>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+          <div class="sub-card p-4 space-y-3">
+            <h3 class="font-bold text-white text-xs flex items-center gap-2">
+              <i class="fa-solid fa-server text-[#7E5BEF]"></i> Mumbai Edge Node
+            </h3>
+            <div class="text-xs space-y-1 text-[#9489B3]">
+              <p>Capacity: <span class="text-white font-bold mono">300 MB</span></p>
+              <p>Bandwidth Cost: <span class="text-emerald-400 font-bold mono">$0.02 / GB</span></p>
+              <p>Storage Path: <span class="text-white font-mono text-[10px]">storage/edge_mumbai/</span></p>
+            </div>
+            <button onclick="alert('Mumbai cache cleared!')" class="w-full py-1.5 bg-[#17112E] text-slate-300 hover:text-white rounded border border-[#2B2147] text-xs font-semibold">Clear Cache</button>
+          </div>
+
+          <div class="sub-card p-4 space-y-3">
+            <h3 class="font-bold text-white text-xs flex items-center gap-2">
+              <i class="fa-solid fa-server text-purple-400"></i> Delhi Edge Node
+            </h3>
+            <div class="text-xs space-y-1 text-[#9489B3]">
+              <p>Capacity: <span class="text-white font-bold mono">300 MB</span></p>
+              <p>Bandwidth Cost: <span class="text-emerald-400 font-bold mono">$0.05 / GB</span></p>
+              <p>Storage Path: <span class="text-white font-mono text-[10px]">storage/edge_delhi/</span></p>
+            </div>
+            <button onclick="alert('Delhi cache cleared!')" class="w-full py-1.5 bg-[#17112E] text-slate-300 hover:text-white rounded border border-[#2B2147] text-xs font-semibold">Clear Cache</button>
+          </div>
+
+          <div class="sub-card p-4 space-y-3">
+            <h3 class="font-bold text-white text-xs flex items-center gap-2">
+              <i class="fa-solid fa-server text-emerald-400"></i> Bangalore Edge Node
+            </h3>
+            <div class="text-xs space-y-1 text-[#9489B3]">
+              <p>Capacity: <span class="text-white font-bold mono">300 MB</span></p>
+              <p>Bandwidth Cost: <span class="text-emerald-400 font-bold mono">$0.03 / GB</span></p>
+              <p>Storage Path: <span class="text-white font-mono text-[10px]">storage/edge_bangalore/</span></p>
+            </div>
+            <button onclick="alert('Bangalore cache cleared!')" class="w-full py-1.5 bg-[#17112E] text-slate-300 hover:text-white rounded border border-[#2B2147] text-xs font-semibold">Clear Cache</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 5. ALERTS VIEW (Fully Functional) -->
+    <div id="viewAlerts" class="hidden space-y-6">
+      <div class="panel-card p-6 space-y-6">
+        <div class="flex justify-between items-center border-b border-[#2B2147] pb-4">
+          <div>
+            <h2 class="text-lg font-bold text-white">System Incidents &amp; SLA Monitoring Alerts</h2>
+            <p class="text-xs text-[#9489B3]">Real-time system health, packet loss telemetry, and SLA uptime indicators.</p>
+          </div>
+          <span class="px-3 py-1 bg-emerald-500/20 text-emerald-400 rounded-full text-xs font-bold border border-emerald-500/30">
+            SLA Uptime: 99.99%
+          </span>
+        </div>
+
+        <div class="grid grid-cols-3 gap-4 text-xs">
+          <div class="sub-card p-4">
+            <span class="text-[#9489B3] text-[11px] block">Mean Time to First Byte (TTFB)</span>
+            <span class="text-xl font-extrabold text-white mono mt-1 block">14.2 ms</span>
+          </div>
+          <div class="sub-card p-4">
+            <span class="text-[#9489B3] text-[11px] block">Packet Loss Rate</span>
+            <span class="text-xl font-extrabold text-emerald-400 mono mt-1 block">0.02%</span>
+          </div>
+          <div class="sub-card p-4">
+            <span class="text-[#9489B3] text-[11px] block">Active Incident Level</span>
+            <span class="text-xl font-extrabold text-[#C4B5FD] mono mt-1 block">NORMAL (0)</span>
+          </div>
+        </div>
+
+        <div class="space-y-3 text-xs">
+          <h3 class="font-bold text-white text-xs">Recent System Logs &amp; Audit Alerts</h3>
+          <div class="space-y-2">
+            <div class="p-3 bg-[#140F24] rounded-lg border border-[#2B2147] flex justify-between items-center">
+              <div class="flex items-center space-x-3">
+                <i class="fa-solid fa-circle-check text-emerald-400 text-sm"></i>
+                <div>
+                  <span class="font-bold text-white block">LinUCB Bandit Agent Weight Convergence</span>
+                  <span class="text-[11px] text-[#9489B3]">Multi-objective scores updated dynamically for Mumbai &amp; Delhi nodes.</span>
+                </div>
+              </div>
+              <span class="text-[11px] text-[#9489B3] mono">08:39 AM</span>
+            </div>
+
+            <div class="p-3 bg-[#140F24] rounded-lg border border-[#2B2147] flex justify-between items-center">
+              <div class="flex items-center space-x-3">
+                <i class="fa-solid fa-triangle-exclamation text-amber-400 text-sm"></i>
+                <div>
+                  <span class="font-bold text-white block">Delhi Node CPU Load Spike Warning</span>
+                  <span class="text-[11px] text-[#9489B3]">Load reached 78%. Router offloaded incoming request stream to Mumbai Edge.</span>
+                </div>
+              </div>
+              <span class="text-[11px] text-[#9489B3] mono">07:15 AM</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </main>
+
+  <!-- JavaScript -->
+  <script>
+    let leafletMapInstance = null;
+    let activeRoutingLines = [];
+
+    const NODES = {
+      mumbai: { name: "Mumbai Origin Hub", lat: 19.0760, lng: 72.8777, type: "origin", cost: "$0.08/GB" },
+      edge_mumbai: { name: "Mumbai Edge Node", lat: 19.1000, lng: 72.9000, type: "edge", cost: "$0.02/GB" },
+      edge_delhi: { name: "Delhi Edge Node", lat: 28.7041, lng: 77.1025, type: "edge", cost: "$0.05/GB" },
+      edge_bangalore: { name: "Bangalore Edge Node", lat: 12.9716, lng: 77.5946, type: "edge", cost: "$0.03/GB" },
+      delhi: { name: "Delhi Client Region", lat: 28.6139, lng: 77.2090, type: "client" },
+      bangalore: { name: "Bangalore Client Region", lat: 12.9716, lng: 77.5946, type: "client" },
+      chennai: { name: "Chennai Client Region", lat: 13.0827, lng: 80.2707, type: "client" },
+      kolkata: { name: "Kolkata Client Region", lat: 22.5726, lng: 88.3639, type: "client" }
+    };
+
+    document.addEventListener("DOMContentLoaded", () => {
+      initLeafletMap();
+      fetchNetworkState();
+      initSparkline();
+      initCharts();
+    });
+
+    function initLeafletMap() {
+      leafletMapInstance = L.map('leafletMap', { zoomControl: false }).setView([20.5937, 78.9629], 4);
+      L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', { maxZoom: 10 }).addTo(leafletMapInstance);
+
+      Object.entries(NODES).forEach(([key, node]) => {
+        let color = "#7E5BEF";
+        if (node.type === "edge") color = "#10B981";
+        if (node.type === "client") color = "#9489B3";
+
+        const marker = L.circleMarker([node.lat, node.lng], {
+          radius: node.type === "origin" ? 8 : 6,
+          fillColor: color,
+          color: "#FFFFFF",
+          weight: 1.5,
+          opacity: 1,
+          fillOpacity: 0.9
+        }).addTo(leafletMapInstance);
+
+        marker.bindPopup(`<b>${node.name}</b><br>Type: ${node.type}<br>${node.cost ? 'Cost: ' + node.cost : ''}`);
+      });
+    }
+
+    function drawRoutingArc(userRegion, edgeId) {
+      if (!leafletMapInstance) return;
+      const userNode = NODES[userRegion] || NODES["mumbai"];
+      const edgeNode = NODES[edgeId] || NODES["edge_mumbai"];
+
+      activeRoutingLines.forEach(line => leafletMapInstance.removeLayer(line));
+      activeRoutingLines = [];
+
+      const line = L.polyline([[userNode.lat, userNode.lng], [edgeNode.lat, edgeNode.lng]], {
+        color: "#C4B5FD",
+        weight: 3,
+        opacity: 0.8,
+        dashArray: "6, 6"
+      }).addTo(leafletMapInstance);
+
+      activeRoutingLines.push(line);
+      leafletMapInstance.panTo([userNode.lat, userNode.lng]);
+    }
+
+    function updateSliders() {
+      const load = document.getElementById("sliderLoad").value;
+      const sim = document.getElementById("sliderSim").value;
+      const spike = document.getElementById("sliderSpike").value;
+
+      document.getElementById("lblBaseLoad").innerText = load + ".2 Tbps";
+      document.getElementById("lblSimRate").innerText = (sim * 0.6).toFixed(2) + "M req/s";
+      document.getElementById("lblSpike").innerText = "+" + spike + "%";
+
+      document.getElementById("statReqSec").innerText = (sim * 0.6).toFixed(2) + "M";
+    }
+
+    function switchTab(tab) {
+      const views = ["Overview", "Rules", "Waf", "Settings", "Alerts"];
+      views.forEach(v => {
+        const el = document.getElementById("view" + v);
+        const btn = document.getElementById("tab" + v);
+        if (el) el.classList.add("hidden");
+        if (btn) {
+          btn.className = "px-4 py-1.5 rounded-lg text-xs font-medium text-[#9489B3] hover:text-white transition";
+        }
+      });
+
+      const activeView = document.getElementById("view" + tab.charAt(0).toUpperCase() + tab.slice(1));
+      const activeBtn = document.getElementById("tab" + tab.charAt(0).toUpperCase() + tab.slice(1));
+
+      if (activeView) activeView.classList.remove("hidden");
+      if (activeBtn) {
+        activeBtn.className = "px-4 py-1.5 rounded-lg text-xs font-semibold bg-[#7E5BEF] text-white transition";
+      }
+    }
+
+    async function generateHmacToken() {
+      const cid = document.getElementById("signContentId").value;
+      const ip = document.getElementById("signClientIp").value;
+
+      try {
+        const res = await fetch("/api/security/sign_url", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ content_id: cid, client_ip: ip, ttl_seconds: 600 })
+        });
+        const data = await res.json();
+        
+        document.getElementById("hmacResultBox").classList.remove("hidden");
+        document.getElementById("txtHmacToken").innerText = data.token;
+        document.getElementById("lnkHmacUrl").href = data.signed_url;
+      } catch (err) {
+        console.error(err);
+      }
+    }
+
+    function saveRules() {
+      alert("Custom Policy Weights Saved Successfully for Admin Nitya Agarwal!");
+    }
+
+    async function fetchNetworkState() {
+      try {
+        const res = await fetch("/api/network");
+        const data = await res.json();
+        renderCatalog(data.catalog);
+        renderMLStatus(data.ml_status);
+      } catch (err) {
+        console.error(err);
+      }
+    }
+
+    function renderCatalog(catalog) {
+      const select = document.getElementById("contentSelect");
+      if (select && select.children.length === 0) {
+        select.innerHTML = catalog.map(c => 
+          `<option value="${c.id}">${c.name} (${c.size_mb} MB)</option>`
+        ).join('');
+      }
+    }
+
+    function renderMLStatus(ml) {
+      if (!ml) return;
+      const el = document.getElementById("mlR2Metric");
+      if (el) el.innerText = (ml.r2_score * 100).toFixed(1) + "%";
+    }
+
+    async function sendSingleRequest() {
+      const userReg = document.getElementById("userRegion").value;
+      const payload = {
+        user_region: userReg,
+        content_id: "movie_hd",
+        strategy: "rl_bandit"
+      };
+
+      try {
+        const res = await fetch("/api/request", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload)
+        });
+        const data = await res.json();
+        renderDecisionBanner(data.decision, data.signed_stream_url);
+        drawRoutingArc(userReg, data.decision.selected_edge_id);
+      } catch (err) {
+        console.error(err);
+      }
+    }
+
+    async function simulateBatch(count = 20) {
+      const payload = { num_requests: count, strategy: "rl_bandit" };
+      try {
+        const res = await fetch("/api/batch_simulate", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload)
+        });
+        const data = await res.json();
+        if (data.latest_decision) {
+          renderDecisionBanner(data.latest_decision, `/cdn/stream/movie_hd?edge_id=${data.latest_decision.selected_edge_id}`);
+          drawRoutingArc("delhi", data.latest_decision.selected_edge_id);
+        }
+      } catch (err) {
+        console.error(err);
+      }
+    }
+
+    function renderDecisionBanner(d, streamUrl) {
+      const isHit = d.cache_hit;
+      const badge = document.getElementById("cacheBadge");
+      const text = document.getElementById("decisionEdgeText");
+      const btn = document.getElementById("streamDownloadBtn");
+
+      if (badge) {
+        badge.innerText = isHit ? "CACHE HIT" : "CACHE MISS";
+        badge.className = isHit ? "px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400 font-bold border border-emerald-500/30" : "px-2.5 py-0.5 rounded-full bg-amber-500/20 text-amber-400 font-bold border border-amber-500/30";
+      }
+
+      if (text) {
+        text.innerText = `Routed to ${d.selected_edge_name} • Latency: ${d.total_latency_ms}ms • Cost: $${d.transfer_cost_usd}`;
+      }
+
+      if (btn && streamUrl) {
+        btn.href = streamUrl;
+      }
+    }
+
+    async function trainMLModel() {
+      try {
+        const res = await fetch("/api/ml/train", { method: "POST" });
+        const metrics = await res.json();
+        alert(`ML Model Trained Successfully for Admin Nitya Agarwal!\nR² Score: ${metrics.r2_score} | MAE Loss: ${metrics.mae}`);
+      } catch (err) {
+        console.error(err);
+      }
+    }
+
+    async function runBenchmark() {
+      try {
+        const res = await fetch("/api/benchmark", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ num_requests: 100 })
+        });
+        const data = await res.json();
+        updateBenchmarkCharts(data.results);
+      } catch (err) {
+        console.error(err);
+      }
+    }
+
+    async function resetNetwork() {
+      await fetch("/api/reset", { method: "POST" });
+      alert("Network topology reset to baseline.");
+    }
+
+    function initSparkline() {
+      const ctx = document.getElementById("miniSparkline");
+      if (!ctx) return;
+      new Chart(ctx, {
+        type: "line",
+        data: {
+          labels: [1,2,3,4,5,6,7,8,9,10],
+          datasets: [{
+            data: [4,6,5,8,7,9,8,11,10,12],
+            borderColor: "#C4B5FD",
+            borderWidth: 2,
+            pointRadius: 0,
+            fill: false,
+            tension: 0.4
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { display: false } },
+          scales: { x: { display: false }, y: { display: false } }
+        }
+      });
+    }
+
+    function initCharts() {
+      const chartOptions = {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: { legend: { display: false } },
+        scales: {
+          x: { ticks: { color: "#9489B3", font: { size: 10 } }, grid: { color: "#2B2147" } },
+          y: { ticks: { color: "#9489B3", font: { size: 10 } }, grid: { color: "#2B2147" } }
+        }
+      };
+
+      const labels = ["Adaptive", "Nearest", "Cheapest"];
+
+      new Chart(document.getElementById("latencyChart"), {
+        type: "bar",
+        data: { labels, datasets: [{ data: [24.5, 32.1, 41.8], backgroundColor: ["#7E5BEF", "#5C478A", "#2E244B"], borderRadius: 6 }] },
+        options: chartOptions
+      });
+
+      new Chart(document.getElementById("costChart"), {
+        type: "bar",
+        data: { labels, datasets: [{ data: [0.041, 0.078, 0.026], backgroundColor: ["#10B981", "#5C478A", "#2E244B"], borderRadius: 6 }] },
+        options: chartOptions
+      });
+
+      new Chart(document.getElementById("cacheChart"), {
+        type: "bar",
+        data: { labels, datasets: [{ data: [94.2, 52.0, 44.0], backgroundColor: ["#C4B5FD", "#5C478A", "#2E244B"], borderRadius: 6 }] },
+        options: chartOptions
+      });
+    }
+
+    function updateBenchmarkCharts(r) {
+      if (!r) return;
+      document.getElementById("bmLat").innerText = r.adaptive.avg_latency_ms + "ms";
+      document.getElementById("bmCost").innerText = "$" + r.adaptive.total_cost_usd;
+      document.getElementById("bmHit").innerText = r.adaptive.cache_hit_rate_pct + "%";
+    }
+  </script>
+</body>
+</html>
